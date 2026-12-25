@@ -1,11 +1,11 @@
 services:
   - type: web
     name: exocortex-spirv-saas
-    runtime: docker
+    runtime: image
     plan: free
-    dockerfilePath: ./Dockerfile
+    image:
+      url: ghcr.io/ocean244/exocortex-spirv-saas:latest
     healthCheckPath: /health
-    autoDeploy: true
     envVars:
       - key: UVICORN_WORKERS
         value: "1"
