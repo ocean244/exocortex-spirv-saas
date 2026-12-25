@@ -265,5 +265,22 @@ class SaasWebhookAndAuditTest(unittest.TestCase):
         self.assertEqual(adm_ok.json()["paid_revenue_cents"], 0)
 
 
+
+    def test_bad_database_url_fallback_and_psql_strip(self) -> None:
+        from app.db import Database
+
+        d_bad = Database("https://console.neon.tech/")
+        self.assertFalse(d_bad.is_postgres)
+        self.assertTrue(bool(d_bad.fallback_warning))
+        d_bad.init_schema()
+        self.assertTrue(d_bad.ping())
+
+        d_psql = Database(f"psql 'sqlite:///{self._td.name}/psql_cleaned.db'")
+        self.assertFalse(d_psql.is_postgres)
+        self.assertEqual(d_psql.fallback_warning, "")
+        d_psql.init_schema()
+        self.assertTrue(d_psql.ping())
+
+
 if __name__ == "__main__":
     unittest.main()

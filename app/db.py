@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
+import sys
+import tempfile
+import time
 from contextlib import contextmanager
 from typing import Any, Iterator
 
@@ -179,6 +183,29 @@ SCHEMA_POSTGRES = (
 )
 
 
+def _clean_database_url(raw_url: str) -> str:
+    cleaned = (raw_url or "").strip()
+    cleaned = re.sub(r"^psql\s+", "", cleaned)
+    if (cleaned.startswith("'") and cleaned.endswith("'")) or (
+        cleaned.startswith('"') and cleaned.endswith('"')
+    ):
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
+
+
+def _resolve_fallback_sqlite_path() -> str:
+    preferred = "/srv/data/audit_ledger.db"
+    try:
+        os.makedirs(os.path.dirname(preferred), exist_ok=True)
+        probe = os.path.join(os.path.dirname(preferred), ".write_probe")
+        with open(probe, "wb") as f:
+            f.write(b"1")
+        os.unlink(probe)
+        return preferred
+    except OSError:
+        return os.path.join(tempfile.gettempdir(), "exocortex_audit_ledger.db")
+
+
 class Transaction:
     def __init__(self, conn: Any, is_postgres: bool) -> None:
         self._conn = conn
@@ -211,19 +238,29 @@ class Transaction:
 
 class Database:
     def __init__(self, database_url: str) -> None:
-        self.database_url = database_url
-        if database_url.startswith(("postgres://", "postgresql://")):
+        cleaned = _clean_database_url(database_url)
+        self.database_url = cleaned
+        self.fallback_warning = ""
+
+        if cleaned.startswith(("postgres://", "postgresql://")):
             if psycopg is None:
                 raise RuntimeError("psycopg package required for PostgreSQL DATABASE_URL")
             self.is_postgres = True
             self.sqlite_path = ""
-        elif database_url.startswith("sqlite:///"):
+        elif cleaned.startswith("sqlite:///"):
             self.is_postgres = False
-            raw_path = database_url[len("sqlite:///") :]
+            raw_path = cleaned[len("sqlite:///") :]
             self.sqlite_path = os.path.abspath(raw_path)
             os.makedirs(os.path.dirname(self.sqlite_path), exist_ok=True)
         else:
-            raise ValueError(f"Unsupported DATABASE_URL scheme: {database_url}")
+            self.is_postgres = False
+            self.sqlite_path = _resolve_fallback_sqlite_path()
+            self.database_url = f"sqlite:///{self.sqlite_path}"
+            self.fallback_warning = (
+                "Unsupported DATABASE_URL scheme; running on ephemeral SQLite fallback. "
+                "Set DATABASE_URL to a valid postgresql:// URI."
+            )
+            sys.stderr.write(f"[DB_WARN] {self.fallback_warning}\n")
 
     def _connect(self) -> Any:
         if self.is_postgres:
@@ -231,7 +268,7 @@ class Database:
                 self.database_url,
                 autocommit=False,
                 row_factory=dict_row,
-                connect_timeout=10,
+                connect_timeout=20,
             )
         conn = sqlite3.connect(
             self.sqlite_path,
@@ -271,9 +308,23 @@ class Database:
 
     def init_schema(self) -> None:
         stmts = SCHEMA_POSTGRES if self.is_postgres else SCHEMA_SQLITE
-        with self.tx() as t:
-            for ddl in stmts:
-                t.execute(ddl)
+        attempts = 4 if self.is_postgres else 1
+        last_exc: Exception | None = None
+        for idx in range(1, attempts + 1):
+            try:
+                with self.tx() as t:
+                    for ddl in stmts:
+                        t.execute(ddl)
+                return
+            except Exception as exc:
+                last_exc = exc
+                if idx < attempts:
+                    sys.stderr.write(
+                        f"[DB_INIT_RETRY] attempt={idx}/{attempts} err={type(exc).__name__}: {exc}\n"
+                    )
+                    time.sleep(3.0)
+        assert last_exc is not None
+        raise last_exc
 
     def ping(self) -> bool:
         with self.tx() as t:

@@ -694,6 +694,7 @@ def health() -> dict[str, Any]:
         "status": "ONLINE",
         "version": APP_VERSION,
         "db_backend": "postgresql" if db.is_postgres else "sqlite_wal",
+        "db_warning": db.fallback_warning or None,
         "spirv_val_sha256": tools_info.get("spirv_val_sha256", ""),
         "uptime_sec": round(time.monotonic() - start_mono, 1),
     }
