@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+caddy_data/
+caddy_config/
+pg_data/
+api_data/
+*.sarif.json
+*.html

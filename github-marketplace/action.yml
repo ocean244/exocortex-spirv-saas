@@ -1,0 +1,70 @@
+name: "Exocortex SPIR-V & Vulkan CFG Audit"
+description: "Validate .spv shaders and Android .apk/.zip packages, upload SARIF 2.1.0, and post PR diagnostics."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  api-url:
+    description: "Exocortex SPIR-V SaaS Gateway HTTPS URL"
+    required: true
+  api-key:
+    description: "Exocortex SPIR-V API key (stored in repository secrets)"
+    required: true
+  artifact-path:
+    description: "Path to .spv, .apk, or .zip file to audit"
+    required: true
+  target-env:
+    description: "SPIR-V target environment (e.g. vulkan1.3, vulkan1.4, spv1.6)"
+    required: false
+    default: "vulkan1.3"
+  fail-on-invalid:
+    description: "Fail workflow step (exit 4) when any shader fails validation"
+    required: false
+    default: "true"
+  upload-sarif:
+    description: "Upload SARIF 2.1.0 report to GitHub Code Scanning"
+    required: false
+    default: "true"
+  comment-pr:
+    description: "Post Markdown audit summary comment on Pull Requests"
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token with pull-requests:write permission"
+    required: false
+    default: "${{ github.token }}"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Exocortex SPIR-V Audit
+      shell: bash
+      env:
+        EXOCORTEX_SPIRV_URL: ${{ inputs.api-url }}
+        EXOCORTEX_SPIRV_API_KEY: ${{ inputs.api-key }}
+        INPUT_ARTIFACT_PATH: ${{ inputs.artifact-path }}
+        INPUT_TARGET_ENV: ${{ inputs.target-env }}
+        INPUT_FAIL_ON_INVALID: ${{ inputs.fail-on-invalid }}
+        INPUT_COMMENT_PR: ${{ inputs.comment-pr }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        EXTRA_FLAGS=()
+        if [ "${INPUT_FAIL_ON_INVALID}" = "true" ]; then
+          EXTRA_FLAGS+=("--fail-on-invalid")
+        fi
+        if [ "${INPUT_COMMENT_PR}" = "true" ]; then
+          EXTRA_FLAGS+=("--pr-comment")
+        fi
+        python3 "${{ github.action_path }}/spirv_audit_client.py" \
+          --file "${INPUT_ARTIFACT_PATH}" \
+          --target-env "${INPUT_TARGET_ENV}" \
+          --sarif-out exocortex-spirv.sarif.json \
+          --html-out exocortex-spirv-report.html \
+          "${EXTRA_FLAGS[@]}"
+
+    - name: Upload SARIF 2.1.0 to GitHub Code Scanning
+      if: always() && inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: exocortex-spirv.sarif.json
