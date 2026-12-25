@@ -17,29 +17,3 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
-      - key: PUBLIC_BASE_URL
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: STRIPE_PRICE_PILOT
-        sync: false
-      - key: STRIPE_PRICE_STUDIO
-        sync: false
-      - key: STRIPE_PRICE_ENTERPRISE
-        sync: false
-      - key: LEMON_WEBHOOK_SECRET
-        sync: false
-      - key: LEMON_CHECKOUT_URL_PILOT
-        sync: false
-      - key: LEMON_CHECKOUT_URL_STUDIO
-        sync: false
-      - key: LEMON_CHECKOUT_URL_ENTERPRISE
-        sync: false
-      - key: LEMON_VARIANT_PILOT
-        sync: false
-      - key: LEMON_VARIANT_STUDIO
-        sync: false
-      - key: LEMON_VARIANT_ENTERPRISE
-        sync: false
