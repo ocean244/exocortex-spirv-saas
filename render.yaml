@@ -1,3 +1,9 @@
+databases:
+  - name: exocortex-spirv-db
+    databaseName: exocortex_spirv
+    user: exocortex
+    plan: free
+
 services:
   - type: web
     name: exocortex-spirv-saas
@@ -16,4 +22,6 @@ services:
       - key: ADMIN_TOKEN
         generateValue: true
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: exocortex-spirv-db
+          property: connectionString
